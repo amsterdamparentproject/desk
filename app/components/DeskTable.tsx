@@ -81,6 +81,8 @@ interface DeskTableProps {
   // Newsletter mode: publish date of the next issue; the issue covers the
   // following two weeks.
   issueDate?: string
+  /** Last day of the issue's period; two weeks after issueDate by default. */
+  issueEnd?: string
   rows: DeskActivity[]
   onOpen: (activity: DeskActivity) => void
   onAdd?: (data: CaptureDataProps) => void
@@ -95,6 +97,7 @@ interface DeskTableProps {
 export function DeskTable({
   mode = 'triage',
   issueDate,
+  issueEnd,
   rows,
   onOpen,
   onAdd,
@@ -158,7 +161,7 @@ export function DeskTable({
   const problemCount = rows.filter((a) => needsAttention(a, today)).length
 
   const nextCount = rows.filter((a) => a.in_next_issue).length
-  const windowEnd = issueDate ? addDays(issueDate, 14) : null
+  const windowEnd = issueDate ? (issueEnd ?? addDays(issueDate, 14)) : null
   // Potential = refined for the newsletter, happening in the issue window, and
   // not yet selected.
   const isPotential = useCallback(

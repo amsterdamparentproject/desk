@@ -35,6 +35,7 @@ vi.mock('../app/actions/activities', () => ({
   dismissParseNotice: vi.fn().mockResolvedValue(undefined),
   pollForUpdates: vi.fn().mockResolvedValue([]),
   saveIssueDate: vi.fn().mockResolvedValue(undefined),
+  saveCustomPeriod: vi.fn().mockResolvedValue(undefined),
 }))
 
 const fetchMock = vi.fn()

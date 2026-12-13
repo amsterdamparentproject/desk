@@ -234,10 +234,10 @@ function groupAndOrder(
 
 function buildNewsletterHTML(
   activities: DeskActivity[],
-  publishDate: string
+  publishDate: string,
+  windowEnd: string
 ): string {
   const windowStart = publishDate
-  const windowEnd = addDaysStr(publishDate, 14)
   let html = ''
 
   for (const [area, items] of groupAndOrder(activities, windowStart)) {
@@ -274,10 +274,10 @@ function buildNewsletterHTML(
 
 function buildNewsletterText(
   activities: DeskActivity[],
-  publishDate: string
+  publishDate: string,
+  windowEnd: string
 ): string {
   const windowStart = publishDate
-  const windowEnd = addDaysStr(publishDate, 14)
   const lines: string[] = []
 
   for (const [area, items] of groupAndOrder(activities, windowStart)) {
@@ -313,6 +313,11 @@ interface NewsletterDrawerProps {
   activities: DeskActivity[]
   publishDate: string
   onPublishDateChange: (date: string) => void
+  /** Last day of the issue's period, custom or default. */
+  periodEnd: string
+  /** The custom end date as typed, or null when using the default. */
+  customEnd: string | null
+  onPeriodEndChange: (date: string | null) => void
   onClose: () => void
   onFinishIssue: () => Promise<void>
 }
@@ -321,6 +326,9 @@ export function NewsletterDrawer({
   activities,
   publishDate,
   onPublishDateChange,
+  periodEnd: windowEnd,
+  customEnd,
+  onPeriodEndChange,
   onClose,
   onFinishIssue,
 }: NewsletterDrawerProps) {
@@ -336,9 +344,10 @@ export function NewsletterDrawer({
       a.status !== 'published' &&
       a.services.includes('newsletter')
   )
-  const windowEnd = addDaysStr(publishDate, 14)
-  const html = buildNewsletterHTML(nextActivities, publishDate)
-  const text = buildNewsletterText(nextActivities, publishDate)
+  const [editingEnd, setEditingEnd] = useState(false)
+  const showEndInput = editingEnd || customEnd !== null
+  const html = buildNewsletterHTML(nextActivities, publishDate, windowEnd)
+  const text = buildNewsletterText(nextActivities, publishDate, windowEnd)
 
   const handleFinish = async () => {
     setFinishing(true)
@@ -370,7 +379,7 @@ export function NewsletterDrawer({
 
         {/* Body */}
         <div className="flex-1 p-6 overflow-y-auto">
-          <div className="flex items-center gap-2 mb-5">
+          <div className="flex flex-wrap items-center gap-2 mb-5">
             <label className="text-[9px] font-black uppercase tracking-widest text-green-300 shrink-0">
               Issue date
             </label>
@@ -380,6 +389,42 @@ export function NewsletterDrawer({
               onChange={(e) => onPublishDateChange(e.target.value)}
               className="text-xs font-bold text-slate-700 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
             />
+            {showEndInput ? (
+              <>
+                <label
+                  htmlFor="period-end"
+                  className="ml-3 text-[9px] font-black uppercase tracking-widest text-green-300 shrink-0"
+                >
+                  Period ends
+                </label>
+                <input
+                  id="period-end"
+                  type="date"
+                  value={customEnd ?? windowEnd}
+                  min={publishDate}
+                  onChange={(e) => onPeriodEndChange(e.target.value)}
+                  className="text-xs font-bold text-slate-700 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingEnd(false)
+                    onPeriodEndChange(null)
+                  }}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  Reset to 2 weeks
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingEnd(true)}
+                className="ml-auto text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                Change end date
+              </button>
+            )}
           </div>
           {nextActivities.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-400 italic">

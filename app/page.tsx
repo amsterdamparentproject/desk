@@ -6,7 +6,11 @@ import Board from './components/Board'
 import { CaptureShell } from './components/CaptureShell'
 import { verifyDeskSession } from './utils/auth-gate'
 import { createAdminClient } from './utils/supabase/server'
-import { getIssueDate, getLocations } from './actions/activities'
+import {
+  getCustomPeriod,
+  getIssueDate,
+  getLocations,
+} from './actions/activities'
 import { sweepStuckCards } from '@/lib/parse/server'
 
 async function BoardWithData() {
@@ -35,7 +39,7 @@ async function BoardWithData() {
       .lt('newsletter_last', today),
   ])
 
-  const [eventsResult, resourcesResult, locations, issueDate] =
+  const [eventsResult, resourcesResult, locations, issueDate, customPeriod] =
     await Promise.all([
       supabase
         .from('events')
@@ -47,6 +51,7 @@ async function BoardWithData() {
         .order('created_at', { ascending: false }),
       getLocations().catch(() => []),
       getIssueDate().catch(() => ''),
+      getCustomPeriod().catch(() => null),
     ])
 
   await cleanupPromise
@@ -91,6 +96,7 @@ async function BoardWithData() {
       initialActivities={activities as DeskActivity[]}
       initialLocations={locations}
       initialPublishDate={issueDate}
+      initialCustomPeriod={customPeriod}
     />
   )
 }

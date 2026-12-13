@@ -2,6 +2,8 @@
 
 import {
   ISSUE_DATE_KEY,
+  PERIOD_END_KEY,
+  customPeriodEnd,
   amsterdamToday,
   isIsoDate,
   rollIssueDate,
@@ -862,11 +864,12 @@ export async function getIssueDate(): Promise<string> {
   const supabase = createAdminClient()
   const { data } = await supabase
     .from('desk_settings')
-    .select('value')
-    .eq('key', ISSUE_DATE_KEY)
-    .maybeSingle()
-  const stored = data?.value ?? null
-  const rolled = rollIssueDate(stored, amsterdamToday())
+    .select('key, value')
+    .in('key', [ISSUE_DATE_KEY, PERIOD_END_KEY])
+  const read = (key: string): string | null =>
+    data?.find((row) => row.key === key)?.value ?? null
+  const stored = read(ISSUE_DATE_KEY)
+  const rolled = rollIssueDate(stored, amsterdamToday(), read(PERIOD_END_KEY))
   if (rolled !== stored) {
     await supabase.from('desk_settings').upsert({
       key: ISSUE_DATE_KEY,
@@ -883,6 +886,42 @@ export async function saveIssueDate(date: string): Promise<void> {
   const { error } = await supabase.from('desk_settings').upsert({
     key: ISSUE_DATE_KEY,
     value: date,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
+}
+// The raw `issueDate/endDate` override for an irregular issue (see
+// lib/issue-date), or null when none is stored.
+export async function getCustomPeriod(): Promise<string | null> {
+  const supabase = createAdminClient()
+  const { data } = await supabase
+    .from('desk_settings')
+    .select('value')
+    .eq('key', PERIOD_END_KEY)
+    .maybeSingle()
+  return data?.value ?? null
+}
+
+// Sets this issue's end date, or clears the override when `end` is null.
+export async function saveCustomPeriod(
+  issueDate: string,
+  end: string | null
+): Promise<void> {
+  const supabase = createAdminClient()
+  if (end === null) {
+    const { error } = await supabase
+      .from('desk_settings')
+      .delete()
+      .eq('key', PERIOD_END_KEY)
+    if (error) throw new Error(error.message)
+    return
+  }
+  const value = `${issueDate}/${end}`
+  if (!isIsoDate(issueDate) || !customPeriodEnd(value, issueDate))
+    throw new Error('Invalid period end date')
+  const { error } = await supabase.from('desk_settings').upsert({
+    key: PERIOD_END_KEY,
+    value,
     updated_at: new Date().toISOString(),
   })
   if (error) throw new Error(error.message)

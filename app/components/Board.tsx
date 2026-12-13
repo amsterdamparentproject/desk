@@ -14,7 +14,7 @@ import {
   Service,
 } from '../types/activity'
 import { ListId, Tab } from '../types/list'
-import { isIsoDate } from '@/lib/issue-date'
+import { customPeriodEnd, isIsoDate, periodEnd } from '@/lib/issue-date'
 import { ActivityDrawer } from './ActivityDrawer'
 import { LocationDrawer } from './LocationDrawer'
 import { LocationForm } from './card'
@@ -24,6 +24,7 @@ import {
   createActivity,
   createLocation,
   saveIssueDate,
+  saveCustomPeriod,
   decideLocationPost,
   deleteActivity,
   deleteLocation,
@@ -42,6 +43,8 @@ interface BoardProps {
   initialLocations?: Location[]
   // Shared issue date from the DB (already rolled forward server-side).
   initialPublishDate?: string
+  // `issueDate/endDate` override for an irregular issue, if one is stored.
+  initialCustomPeriod?: string | null
 }
 
 // /api/desk/send forwards n8n's outcome in its JSON body; fold it into the
@@ -64,6 +67,7 @@ export default function Board({
   initialActivities,
   initialLocations = [],
   initialPublishDate = '',
+  initialCustomPeriod = null,
 }: BoardProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -85,6 +89,20 @@ export default function Board({
     setPublishDate(date)
     saveIssueDate(date).catch((err) =>
       console.error('Saving issue date failed:', err)
+    )
+  }
+
+  const [customPeriod, setCustomPeriod] = useState(initialCustomPeriod)
+  const issueEnd = periodEnd(publishDate, customPeriod)
+
+  // null or '' goes back to the two-week default. A half-typed date is kept in
+  // state so the input stays editable, but only a valid one is saved.
+  const handlePeriodEndChange = (end: string | null) => {
+    const value = end ? `${publishDate}/${end}` : null
+    setCustomPeriod(value)
+    if (value && !customPeriodEnd(value, publishDate)) return
+    saveCustomPeriod(publishDate, end || null).catch((err) =>
+      console.error('Saving period end date failed:', err)
     )
   }
 
@@ -972,6 +990,7 @@ export default function Board({
         <DeskTable
           mode="newsletter"
           issueDate={publishDate}
+          issueEnd={issueEnd}
           rows={activities.filter(
             (e) =>
               e.services.includes('newsletter') &&
@@ -999,6 +1018,13 @@ export default function Board({
           activities={activities}
           publishDate={publishDate}
           onPublishDateChange={handlePublishDateChange}
+          periodEnd={issueEnd}
+          customEnd={
+            customPeriod?.startsWith(`${publishDate}/`)
+              ? customPeriod.slice(publishDate.length + 1)
+              : null
+          }
+          onPeriodEndChange={handlePeriodEndChange}
           onClose={() => setNewsletterOpen(false)}
           onFinishIssue={async () => {
             const next = activities.filter(
@@ -1032,9 +1058,6 @@ export default function Board({
             const resourceIds = next
               .filter((a) => a.type === 'resource')
               .map((a) => a.id)
-            const d = new Date(publishDate)
-            d.setUTCDate(d.getUTCDate() + 14)
-            const newPublishDate = d.toISOString().split('T')[0]
             setActivities((prev) =>
               prev.map((a) => {
                 if (next.some((n) => n.id === a.id)) {
@@ -1074,7 +1097,8 @@ export default function Board({
                 return a
               })
             )
-            handlePublishDateChange(newPublishDate)
+            // The next issue starts where this one's period ends.
+            handlePublishDateChange(issueEnd)
             setNewsletterOpen(false)
             await Promise.all([
               finishNewsletterIssue(eventIds, resourceIds, publishDate),
