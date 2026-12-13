@@ -356,7 +356,7 @@ export function NewsletterDrawer({
             <span className="text-lg tracking-wide text-white font-bold">
               Newsletter preview
             </span>
-            <span className="text-xs text-green-200 font-mono">
+            <span className="text-xs font-bold text-ink font-mono">
               {publishDate} – {windowEnd}
             </span>
           </div>
