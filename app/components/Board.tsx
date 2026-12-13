@@ -684,7 +684,9 @@ export default function Board({
   const handleSendToAI = async (activity: DeskActivity) => {
     setActivities((prev) =>
       prev.map((e) =>
-        e.id === activity.id ? { ...e, status: 'processing' as const } : e
+        e.id === activity.id
+          ? { ...e, status: 'processing' as const, parse_error: null }
+          : e
       )
     )
     processingTimeouts.current.set(
@@ -697,8 +699,7 @@ export default function Board({
               e.id === activity.id
                 ? {
                     ...e,
-                    status: 'new' as const,
-                    list_id: 'error' as ListId,
+                    status: 'failed' as const,
                     parse_error: 'No response from the AI after 2 minutes',
                   }
                 : e
@@ -732,13 +733,16 @@ export default function Board({
           e.id === activity.id
             ? {
                 ...e,
-                status: 'new' as const,
-                list_id: 'error' as ListId,
+                status: 'failed' as const,
                 parse_error: reason,
               }
             : e
         )
       )
+      // Without this the row stays "processing" in the database until the sweep.
+      await saveActivity(activity.id, activity.type, {
+        status: 'failed',
+      }).catch(() => {})
       await flagParseError(activity.id, activity.type, reason).catch(() => {})
     }
   }
