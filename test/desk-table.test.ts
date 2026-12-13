@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { DeskActivity } from '../app/types/activity'
 import {
   filterRows,
@@ -220,6 +220,16 @@ describe('inIssueWindow', () => {
 })
 
 describe('effectiveStart with an issue date', () => {
+  // computeNextDate reads the real clock, so pin it to the date these cases
+  // treat as today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-14T12:00:00'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('shows the first occurrence on or after the issue date', () => {
     const r = row({
       start_date: '2026-01-05',
