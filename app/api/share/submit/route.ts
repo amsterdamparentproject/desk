@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyDeskSession } from '@/app/utils/auth-gate'
 import { createAdminClient } from '@/app/utils/supabase/server'
 import { postDesk } from '@/lib/PostToWebhook'
 import { safeFileName } from '@/lib/parse/files'
+import { updateWithParseColumns } from '@/lib/parse/server'
+import { failurePatch } from '@/lib/parse/sweep'
 import type { ListId } from '@/app/types/list'
 
 export async function POST(request: NextRequest) {
@@ -90,17 +92,29 @@ export async function POST(request: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   if (use_ai) {
-    postDesk({
-      description,
-      url: url || null,
-      file_url,
-      file: null,
-      list_id,
-      use_ai: true,
-      type,
-      id,
-      action: 'add',
-    }).catch((err) => console.error('Share webhook failed:', err))
+    // after() keeps the serverless function alive until the webhook call is
+    // done. A bare un-awaited promise can be frozen once the response is sent,
+    // so the AI never hears about the card and it times out.
+    after(async () => {
+      const result = await postDesk({
+        description,
+        url: url || null,
+        file_url,
+        file: null,
+        list_id,
+        use_ai: true,
+        type,
+        id,
+        action: 'add',
+      })
+      if (result.success) return
+      const reason = result.error ?? `n8n answered ${result.status}`
+      console.error('Share webhook failed:', reason)
+      await updateWithParseColumns(table, id, failurePatch(), {
+        error: `Could not reach the AI (${reason}) — try "Send to AI" again`,
+        warnings: [],
+      })
+    })
   }
 
   return NextResponse.json({ id })
