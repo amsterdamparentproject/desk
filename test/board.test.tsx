@@ -339,3 +339,42 @@ describe('ActivityDrawer', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('retry all failed', () => {
+  const failed = (id: string, title: string) =>
+    activity({ id, title, status: 'failed' })
+
+  it('sends each failed card to the AI again', async () => {
+    fetchMock.mockReset().mockResolvedValue({ ok: true })
+    render(
+      <Board
+        initialActivities={[
+          failed('f1', 'First failed'),
+          failed('f2', 'Second failed'),
+          activity({ id: 'ok', title: 'Fine' }),
+        ]}
+      />
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: /retry all failed \(2\)/i })
+    )
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), {
+      timeout: 4500,
+    })
+    const ids = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).id)
+    expect(ids).toEqual(['f1', 'f2'])
+  })
+
+  it('keeps a card in Triage when the resend fails', async () => {
+    fetchMock.mockReset().mockRejectedValue(new Error('offline'))
+    vi.mocked(saveActivity).mockResolvedValue({} as never)
+    render(<Board initialActivities={[failed('f1', 'Stubborn card')]} />)
+    fireEvent.click(screen.getByRole('button', { name: /retry all failed/i }))
+    await waitFor(() =>
+      expect(saveActivity).toHaveBeenCalledWith('f1', 'event', {
+        status: 'failed',
+      })
+    )
+    expect(screen.getByText('Stubborn card')).toBeTruthy()
+  })
+})

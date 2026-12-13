@@ -63,6 +63,9 @@ async function webhookFailure(res: Response): Promise<Error> {
   )
 }
 
+// Pause between cards when retrying all failed ones.
+const RETRY_GAP_MS = 3000
+
 export default function Board({
   initialActivities,
   initialLocations = [],
@@ -747,6 +750,24 @@ export default function Board({
     }
   }
 
+  // Re-sends every failed Triage card, one at a time with a pause so n8n isn't
+  // hit with all the executions at once.
+  const [retryProgress, setRetryProgress] = useState<{
+    sent: number
+    total: number
+  } | null>(null)
+
+  const handleRetryFailed = async () => {
+    if (retryProgress) return
+    const failed = activities.filter((a) => isHeld(a) && a.status === 'failed')
+    for (const [i, activity] of failed.entries()) {
+      setRetryProgress({ sent: i + 1, total: failed.length })
+      if (i > 0) await new Promise((r) => setTimeout(r, RETRY_GAP_MS))
+      await handleSendToAI(activity)
+    }
+    setRetryProgress(null)
+  }
+
   const processingActivities = activities.filter(
     (a) => a.status === 'processing'
   )
@@ -986,6 +1007,8 @@ export default function Board({
           rows={activities.filter(isHeld)}
           onOpen={openActivity}
           onAdd={handleAddEvent}
+          onRetryFailed={handleRetryFailed}
+          retryProgress={retryProgress}
           onDoneRefining={handleDoneRefining}
           onArchive={handleArchiveEvent}
           onToggleService={handleToggleService}

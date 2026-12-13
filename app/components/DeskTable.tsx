@@ -18,6 +18,7 @@ import {
   Trash2,
   Undo2,
   X,
+  RotateCcw,
 } from 'lucide-react'
 import { addDays } from '@/lib/issue-date'
 import { GooPill, LavaSpinner } from './Lava'
@@ -92,6 +93,10 @@ interface DeskTableProps {
   onDelete?: (id: string, type: 'event' | 'resource') => void
   onArchive: (id: string) => void
   onToggleService: (id: string, service: Service, enabled: boolean) => void
+  /** Triage mode: send every failed card to the AI again. */
+  onRetryFailed?: () => void
+  /** Set while that bulk retry is running. */
+  retryProgress?: { sent: number; total: number } | null
 }
 
 export function DeskTable({
@@ -107,6 +112,8 @@ export function DeskTable({
   onDelete,
   onArchive,
   onToggleService,
+  onRetryFailed,
+  retryProgress,
 }: DeskTableProps) {
   // Filters and sort are remembered per tab across refreshes. The search text
   // is not: a stale query that hides every row after a reload is worse than
@@ -159,6 +166,7 @@ export function DeskTable({
 
   const today = todayInAmsterdam()
   const problemCount = rows.filter((a) => needsAttention(a, today)).length
+  const failedCount = rows.filter((a) => a.status === 'failed').length
 
   const nextCount = rows.filter((a) => a.in_next_issue).length
   const windowEnd = issueDate ? (issueEnd ?? addDays(issueDate, 14)) : null
@@ -413,6 +421,19 @@ export function DeskTable({
               className="w-full rounded-xl border-2 border-slate-200 bg-base pl-8 pr-3 py-2 text-base md:text-sm font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-400"
             />
           </label>
+          {onRetryFailed && (failedCount > 0 || retryProgress) && (
+            <button
+              type="button"
+              onClick={onRetryFailed}
+              disabled={!!retryProgress}
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-red-500 px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wide text-red-300 transition-colors hover:bg-red-50 disabled:cursor-default disabled:opacity-60"
+            >
+              <RotateCcw size={14} />
+              {retryProgress
+                ? `Sending ${retryProgress.sent} of ${retryProgress.total}…`
+                : `Retry all failed (${failedCount})`}
+            </button>
+          )}
           {problemCount > 0 && (
             <button
               type="button"
